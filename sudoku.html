@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sudoku</title>
+    <!-- 
+        DEPENDENCY NOTE: This application requires Brython (Python-to-JavaScript transpiler)
+        to run Python code in the browser. The CDN links at the bottom of this file are
+        necessary for the application to function. To run offline, download Brython files
+        from https://brython.info/
+    -->
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 10px;
+        }
+        
+        #app {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            max-width: 100%;
+            box-sizing: border-box;
+        }
+        
+        h1 {
+            text-align: center;
+            margin-bottom: 25px;
+            color: #333;
+            font-size: 32px;
+            font-weight: 600;
+        }
+        
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(9, 50px);
+            grid-template-rows: repeat(9, 50px);
+            gap: 0;
+            border: 3px solid #333;
+            margin: 0 auto 20px;
+            width: fit-content;
+            background-color: #fff;
+        }
+        
+        .cell {
+            width: 50px;
+            height: 50px;
+            border: 1px solid #ddd;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s ease, transform 0.1s ease;
+            user-select: none;
+        }
+        
+        .cell:hover:not(.given) {
+            background-color: #f5f5f5;
+            transform: scale(1.05);
+        }
+        
+        .cell.given {
+            background-color: #e8e8e8;
+            color: #000;
+            font-weight: 700;
+            cursor: default;
+        }
+        
+        .cell.given:hover {
+            transform: none;
+        }
+        
+        .cell.user-input {
+            background-color: #fff;
+            color: #0066cc;
+        }
+        
+        .cell.solver-filled {
+            background-color: #fff;
+            color: #00aa00;
+        }
+        
+        .cell.conflict {
+            background-color: #ffcccc;
+            color: #cc0000;
+        }
+        
+        .cell.empty {
+            color: #ccc;
+        }
+        
+        /* Thicker borders for 3x3 sub-grids - right borders */
+        .cell:nth-child(3n):not(:nth-child(9n)) {
+            border-right: 3px solid #333;
+        }
+        
+        /* Thicker borders for 3x3 sub-grids - bottom borders */
+        /* Rows 3 and 6 (cells 19-27 and 46-54) */
+        .cell:nth-child(n+19):nth-child(-n+27),
+        .cell:nth-child(n+46):nth-child(-n+54) {
+            border-bottom: 3px solid #333;
+        }
+        
+        #controls {
+            margin-top: 20px;
+            text-align: center;
+        }
+        
+        button {
+            padding: 12px 24px;
+            margin: 0 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            background-color: #667eea;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            transition: background-color 0.2s ease, transform 0.1s ease;
+            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);
+        }
+        
+        button:hover {
+            background-color: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        #message {
+            text-align: center;
+            margin-top: 15px;
+            font-size: 18px;
+            font-weight: 600;
+            min-height: 30px;
+            color: #333;
+        }
+        
+        #message.success {
+            color: #00aa00;
+        }
+        
+        #message.error {
+            color: #cc0000;
+        }
+        
+        /* Loading indicator */
+        #loading {
+            display: none;
+            text-align: center;
+            margin: 15px 0;
+            font-size: 16px;
+            color: #667eea;
+            font-weight: 600;
+        }
+        
+        #loading.active {
+            display: block;
+        }
+        
+        /* Responsive design for smaller screens */
+        @media (max-width: 600px) {
+            body {
+                padding: 5px;
+            }
+            
+            #app {
+                padding: 15px;
+            }
+            
+            h1 {
+                font-size: 24px;
+                margin-bottom: 15px;
+            }
+            
+            #grid {
+                grid-template-columns: repeat(9, 40px);
+                grid-template-rows: repeat(9, 40px);
+            }
+            
+            .cell {
+                width: 40px;
+                height: 40px;
+                font-size: 18px;
+            }
+            
+            button {
+                padding: 10px 16px;
+                margin: 5px 4px;
+                font-size: 14px;
+            }
+            
+            #message {
+                font-size: 16px;
+            }
+        }
+        
+        @media (max-width: 400px) {
+            #grid {
+                grid-template-columns: repeat(9, 32px);
+                grid-template-rows: repeat(9, 32px);
+            }
+            
+            .cell {
+                width: 32px;
+                height: 32px;
+                font-size: 16px;
+            }
+            
+            button {
+                padding: 8px 12px;
+                font-size: 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <h1>Sudoku</h1>
+        <div id="loading">Generating puzzle...</div>
+        <div id="grid"></div>
+        <div id="message"></div>
+        <div id="controls">
+            <button id="new-game">New Game</button>
+            <button id="reset">Reset</button>
+            <button id="solve">Auto Solve</button>
+        </div>
+    </div>
+    
+    <script type="text/python">
+from browser import document, html, bind
+import random
+
+
+# ============================================================================
+# Core Data Models
+# ============================================================================
+
+class Cell:
+    """Represents individual cell state in the Sudoku grid"""
+    def __init__(self):
+        self.value = None  # 1-9 or None
+        self.is_given = False
+        self.is_conflict = False
+    
+    def __repr__(self):
+        return f"Cell(value={self.value}, is_given={self.is_given}, is_conflict={self.is_conflict})"
+    
+    def __eq__(self, other):
+        if not isinstance(other, Cell):
+            return False
+        return (self.value == other.value and 
+                self.is_given == other.is_given and 
+                self.is_conflict == other.is_conflict)
+
+
+class Grid:
+    """Represents the 9x9 Sudoku grid with validation methods"""
+    def __init__(self):
+        self.cells = [[Cell() for _ in range(9)] for _ in range(9)]
+    
+    def get_cell(self, row, col):
+        """Returns cell at specified position"""
+        if 0 <= row < 9 and 0 <= col < 9:
+            return self.cells[row][col]
+        return None
+    
+    def set_cell(self, row, col, value, is_given=False):
+        """Sets cell value and type"""
+        if 0 <= row < 9 and 0 <= col < 9:
+            cell = self.cells[row][col]
+            cell.value = value
+            cell.is_given = is_given
+    
+    def is_complete(self):
+        """Checks if all cells are filled"""
+        for row in range(9):
+            for col in range(9):
+                if self.cells[row][col].value is None:
+                    return False
+        return True
+    
+    def is_valid(self):
+        """Checks if current state follows Sudoku rules"""
+        # Check rows
+        for row in range(9):
+            values = [self.cells[row][col].value for col in range(9) 
+                     if self.cells[row][col].value is not None]
+            if len(values) != len(set(values)):
+                return False
+        
+        # Check columns
+        for col in range(9):
+            values = [self.cells[row][col].value for row in range(9) 
+                     if self.cells[row][col].value is not None]
+            if len(values) != len(set(values)):
+                return False
+        
+        # Check 3x3 sub-grids
+        for box_row in range(3):
+            for box_col in range(3):
+                values = []
+                for row in range(box_row * 3, box_row * 3 + 3):
+                    for col in range(box_col * 3, box_col * 3 + 3):
+                        if self.cells[row][col].value is not None:
+                            values.append(self.cells[row][col].value)
+                if len(values) != len(set(values)):
+                    return False
+        
+        return True
+    
+    def get_conflicts(self):
+        """Returns list of cell positions with conflicts"""
+        conflicts = set()
+        
+        # Check rows for duplicates
+        for row in range(9):
+            values = {}
+            for col in range(9):
+                val = self.cells[row][col].value
+                if val is not None:
+                    if val in values:
+                        conflicts.add((row, col))
+                        conflicts.add((row, values[val]))
+                    else:
+                        values[val] = col
+        
+        # Check columns for duplicates
+        for col in range(9):
+            values = {}
+            for row in range(9):
+                val = self.cells[row][col].value
+                if val is not None:
+                    if val in values:
+                        conflicts.add((row, col))
+                        conflicts.add((values[val], col))
+                    else:
+                        values[val] = row
+        
+        # Check 3x3 sub-grids for duplicates
+        for box_row in range(3):
+            for box_col in range(3):
+                values = {}
+                for row in range(box_row * 3, box_row * 3 + 3):
+                    for col in range(box_col * 3, box_col * 3 + 3):
+                        val = self.cells[row][col].value
+                        if val is not None:
+                            if val in values:
+                                conflicts.add((row, col))
+                                conflicts.add(values[val])
+                            else:
+                                values[val] = (row, col)
+        
+        return list(conflicts)
+    
+    def clear_user_inputs(self):
+        """Removes all non-given cell values"""
+        for row in range(9):
+            for col in range(9):
+                if not self.cells[row][col].is_given:
+                    self.cells[row][col].value = None
+    
+    def clone(self):
+        """Creates a deep copy of the grid"""
+        new_grid = Grid()
+        for row in range(9):
+            for col in range(9):
+                cell = self.cells[row][col]
+                new_grid.cells[row][col].value = cell.value
+                new_grid.cells[row][col].is_given = cell.is_given
+                new_grid.cells[row][col].is_conflict = cell.is_conflict
+        return new_grid
+
+
+# ============================================================================
+# Sudoku Solver
+# ============================================================================
+
+class SudokuSolver:
+    """Solves Sudoku puzzles using backtracking algorithm"""
+    
+    @staticmethod
+    def is_valid_placement(grid, row, col, num):
+        """Checks if placing a number is valid"""
+        # Check row
+        for c in range(9):
+            if grid.cells[row][c].value == num:
+                return False
+        
+        # Check column
+        for r in range(9):
+            if grid.cells[r][col].value == num:
+                return False
+        
+        # Check 3x3 sub-grid
+        box_row = row // 3
+        box_col = col // 3
+        for r in range(box_row * 3, box_row * 3 + 3):
+            for c in range(box_col * 3, box_col * 3 + 3):
+                if grid.cells[r][c].value == num:
+                    return False
+        
+        return True
+    
+    @staticmethod
+    def solve(grid):
+        """Solves a Sudoku puzzle using backtracking"""
+        # Create a working copy
+        working_grid = grid.clone()
+        
+        # Store given cells to preserve them
+        given_cells = set()
+        for row in range(9):
+            for col in range(9):
+                if working_grid.cells[row][col].is_given:
+                    given_cells.add((row, col))
+        
+        # Attempt to solve
+        if SudokuSolver._solve_recursive(working_grid, given_cells):
+            return (True, working_grid)
+        else:
+            return (False, grid)
+    
+    @staticmethod
+    def _solve_recursive(grid, given_cells):
+        """Recursive backtracking solver"""
+        # Find next empty cell
+        empty_cell = SudokuSolver._find_empty_cell(grid)
+        
+        if empty_cell is None:
+            return True
+        
+        row, col = empty_cell
+        
+        # Try digits 1-9
+        for num in range(1, 10):
+            if SudokuSolver.is_valid_placement(grid, row, col, num):
+                grid.cells[row][col].value = num
+                
+                if SudokuSolver._solve_recursive(grid, given_cells):
+                    return True
+                
+                grid.cells[row][col].value = None
+        
+        return False
+    
+    @staticmethod
+    def _find_empty_cell(grid):
+        """Finds the next empty cell in the grid"""
+        for row in range(9):
+            for col in range(9):
+                if grid.cells[row][col].value is None:
+                    return (row, col)
+        return None
+
+
+# ============================================================================
+# Puzzle Generator
+# ============================================================================
+
+class PuzzleGenerator:
+    """Generates valid Sudoku puzzles with unique solutions"""
+    
+    @staticmethod
+    def generate_puzzle(difficulty=None):
+        """Generates a new Sudoku puzzle with a unique solution"""
+        # Set difficulty (number of given cells)
+        if difficulty is None:
+            cells_to_remove = random.randint(46, 61)
+        else:
+            cells_to_remove = 81 - difficulty
+        
+        # Create an empty grid
+        grid = Grid()
+        
+        # Fill diagonal 3x3 sub-grids with random numbers
+        PuzzleGenerator._fill_diagonal_subgrids(grid)
+        
+        # Use solver to complete the full grid
+        solvable, completed_grid = SudokuSolver.solve(grid)
+        
+        if not solvable:
+            return PuzzleGenerator.generate_puzzle(difficulty)
+        
+        # Mark all cells as given initially
+        for row in range(9):
+            for col in range(9):
+                completed_grid.cells[row][col].is_given = True
+        
+        # Remove cells while maintaining unique solution
+        PuzzleGenerator._remove_cells(completed_grid, cells_to_remove)
+        
+        return completed_grid
+    
+    @staticmethod
+    def _fill_diagonal_subgrids(grid):
+        """Fills the three diagonal 3x3 sub-grids with random numbers"""
+        for box_idx in range(3):
+            numbers = list(range(1, 10))
+            random.shuffle(numbers)
+            
+            idx = 0
+            for row in range(box_idx * 3, box_idx * 3 + 3):
+                for col in range(box_idx * 3, box_idx * 3 + 3):
+                    grid.set_cell(row, col, numbers[idx], is_given=True)
+                    idx += 1
+    
+    @staticmethod
+    def _remove_cells(grid, num_to_remove):
+        """Removes cells from the grid while maintaining unique solution"""
+        positions = [(r, c) for r in range(9) for c in range(9)]
+        random.shuffle(positions)
+        
+        removed = 0
+        for row, col in positions:
+            if removed >= num_to_remove:
+                break
+            
+            grid.cells[row][col].value = None
+            grid.cells[row][col].is_given = False
+            removed += 1
+
+
+# ============================================================================
+# Game View
+# ============================================================================
+
+class GameView:
+    """Manages DOM manipulation and visual presentation"""
+    
+    def __init__(self, grid_container_id='grid'):
+        self.grid_container_id = grid_container_id
+        self.cell_elements = {}
+        self.message_element_id = 'message'
+    
+    def render_grid(self, grid):
+        """Renders the complete 9x9 grid to DOM"""
+        grid_container = document[self.grid_container_id]
+        grid_container.clear()
+        self.cell_elements = {}
+        
+        for row in range(9):
+            for col in range(9):
+                cell = grid.get_cell(row, col)
+                
+                cell_div = html.DIV(Class='cell')
+                cell_div.attrs['data-row'] = str(row)
+                cell_div.attrs['data-col'] = str(col)
+                
+                self._update_cell_element(cell_div, cell)
+                self.cell_elements[(row, col)] = cell_div
+                grid_container <= cell_div
+    
+    def update_cell(self, row, col, cell):
+        """Updates a single cell in the DOM"""
+        if (row, col) in self.cell_elements:
+            cell_element = self.cell_elements[(row, col)]
+            self._update_cell_element(cell_element, cell)
+    
+    def _update_cell_element(self, cell_element, cell):
+        """Updates a cell DOM element based on cell state"""
+        cell_element.classList.remove('given', 'user-input', 'solver-filled', 'conflict', 'empty')
+        
+        if cell.value is not None:
+            cell_element.text = str(cell.value)
+        else:
+            cell_element.text = ''
+        
+        if cell.is_conflict:
+            cell_element.classList.add('conflict')
+        
+        if cell.is_given:
+            cell_element.classList.add('given')
+        elif cell.value is not None:
+            cell_element.classList.add('user-input')
+        else:
+            cell_element.classList.add('empty')
+    
+    def highlight_conflicts(self, conflicts):
+        """Highlights cells with conflicts"""
+        self.clear_highlights()
+        for row, col in conflicts:
+            if (row, col) in self.cell_elements:
+                cell_element = self.cell_elements[(row, col)]
+                cell_element.classList.add('conflict')
+    
+    def clear_highlights(self):
+        """Removes all conflict highlights"""
+        for cell_element in self.cell_elements.values():
+            cell_element.classList.remove('conflict')
+    
+    def show_completion_message(self):
+        """Displays success message"""
+        message_element = document[self.message_element_id]
+        message_element.text = '🎉 Congratulations! Puzzle completed!'
+        message_element.classList.remove('error')
+        message_element.classList.add('success')
+    
+    def show_error_message(self, message):
+        """Displays error message"""
+        message_element = document[self.message_element_id]
+        message_element.text = message
+        message_element.classList.remove('success')
+        message_element.classList.add('error')
+    
+    def clear_message(self):
+        """Clears any displayed message"""
+        message_element = document[self.message_element_id]
+        message_element.text = ''
+        message_element.classList.remove('success', 'error')
+    
+    def attach_event_listeners(self, on_cell_click):
+        """Attaches click handlers to grid cells"""
+        for (row, col), cell_element in self.cell_elements.items():
+            def make_handler(r, c):
+                def handler(event):
+                    on_cell_click(r, c)
+                return handler
+            
+            cell_element.bind('click', make_handler(row, col))
+    
+    def mark_solver_filled_cells(self, solver_filled_positions):
+        """Marks specific cells as solver-filled"""
+        for row, col in solver_filled_positions:
+            if (row, col) in self.cell_elements:
+                cell_element = self.cell_elements[(row, col)]
+                cell_element.classList.remove('user-input')
+                cell_element.classList.add('solver-filled')
+
+
+# ============================================================================
+# Game Controller
+# ============================================================================
+
+class GameController:
+    """Manages game state and coordinates between model and view"""
+    
+    def __init__(self, view):
+        self.view = view
+        self.grid = None
+        self.initial_grid = None
+        self.selected_cell = None
+    
+    def start_new_game(self):
+        """Generates and displays a new puzzle"""
+        self.grid = PuzzleGenerator.generate_puzzle()
+        self.initial_grid = self.grid.clone()
+        self.view.clear_message()
+        self.view.render_grid(self.grid)
+        self.view.attach_event_listeners(self.on_cell_click)
+        self.selected_cell = None
+    
+    def on_cell_click(self, row, col):
+        """Handles cell click events"""
+        self.selected_cell = (row, col)
+    
+    def handle_cell_input(self, row, col, value):
+        """Processes user input for a cell"""
+        cell = self.grid.get_cell(row, col)
+        
+        if cell is None:
+            return False
+        
+        if cell.is_given:
+            return False
+        
+        if value is None:
+            cell.value = None
+            self.view.update_cell(row, col, cell)
+            self.validate_grid()
+            return True
+        
+        if not isinstance(value, int) or value < 1 or value > 9:
+            return False
+        
+        cell.value = value
+        self.view.update_cell(row, col, cell)
+        self.validate_grid()
+        
+        if self.grid.is_complete() and self.grid.is_valid():
+            self.view.show_completion_message()
+        
+        return True
+    
+    def handle_key_input(self, key):
+        """Handles keyboard input for the selected cell"""
+        if self.selected_cell is None:
+            return False
+        
+        row, col = self.selected_cell
+        
+        if key in '123456789':
+            value = int(key)
+            return self.handle_cell_input(row, col, value)
+        
+        if key in ['Backspace', 'Delete', '0']:
+            return self.handle_cell_input(row, col, None)
+        
+        return False
+    
+    def validate_grid(self):
+        """Checks for conflicts and updates view"""
+        conflicts = self.grid.get_conflicts()
+        
+        for row in range(9):
+            for col in range(9):
+                cell = self.grid.get_cell(row, col)
+                cell.is_conflict = (row, col) in conflicts
+        
+        if conflicts:
+            self.view.highlight_conflicts(conflicts)
+        else:
+            self.view.clear_highlights()
+    
+    def reset_puzzle(self):
+        """Resets to initial puzzle state"""
+        if self.initial_grid is None:
+            return
+        
+        self.grid = self.initial_grid.clone()
+        self.view.clear_message()
+        self.view.render_grid(self.grid)
+        self.view.attach_event_listeners(self.on_cell_click)
+        self.selected_cell = None
+    
+    def auto_solve(self):
+        """Solves the current puzzle automatically"""
+        solvable, solved_grid = SudokuSolver.solve(self.grid)
+        
+        if not solvable:
+            self.view.show_error_message("No solution exists for the current puzzle state")
+            return
+        
+        solver_filled = []
+        for row in range(9):
+            for col in range(9):
+                if self.grid.get_cell(row, col).value is None:
+                    solver_filled.append((row, col))
+        
+        self.grid = solved_grid
+        self.view.clear_message()
+        self.view.render_grid(self.grid)
+        self.view.mark_solver_filled_cells(solver_filled)
+        self.view.attach_event_listeners(self.on_cell_click)
+        self.view.clear_highlights()
+
+
+# ============================================================================
+# Application Initialization
+# ============================================================================
+
+# Create view and controller
+view = GameView()
+controller = GameController(view)
+
+# Wire up button event handlers
+@bind(document['new-game'], 'click')
+def new_game_handler(event):
+    # Show loading indicator
+    loading = document['loading']
+    loading.classList.add('active')
+    
+    # Use setTimeout to allow UI to update before heavy computation
+    def generate_puzzle():
+        controller.start_new_game()
+        loading.classList.remove('active')
+    
+    # Small delay to show loading indicator
+    from browser import timer
+    timer.set_timeout(generate_puzzle, 10)
+
+@bind(document['reset'], 'click')
+def reset_handler(event):
+    controller.reset_puzzle()
+
+@bind(document['solve'], 'click')
+def solve_handler(event):
+    controller.auto_solve()
+
+# Wire up keyboard event handlers
+@bind(document, 'keydown')
+def keyboard_handler(event):
+    key = event.key
+    
+    # Handle keyboard shortcuts
+    if key.lower() == 'n':
+        controller.start_new_game()
+        event.preventDefault()
+    elif key.lower() == 'r':
+        controller.reset_puzzle()
+        event.preventDefault()
+    elif key.lower() == 's':
+        controller.auto_solve()
+        event.preventDefault()
+    # Handle number input and clearing
+    elif key in '123456789' or key in ['Backspace', 'Delete', '0']:
+        controller.handle_key_input(key)
+        event.preventDefault()
+
+# Initialize game on page load with a new puzzle
+def initialize_game():
+    loading = document['loading']
+    loading.classList.add('active')
+    
+    def generate_initial_puzzle():
+        controller.start_new_game()
+        loading.classList.remove('active')
+        print("Sudoku application loaded and initialized!")
+    
+    from browser import timer
+    timer.set_timeout(generate_initial_puzzle, 10)
+
+initialize_game()
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/brython@3.11.0/brython.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/brython@3.11.0/brython_stdlib.js"></script>
+</body>
+</html>

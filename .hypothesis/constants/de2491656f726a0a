@@ -1,0 +1,4 @@
+# file: D:\Kiro-Projects\Sudoku\game_view.py
+# hypothesis_version: 6.148.2
+
+['cell', 'click', 'conflict', 'data-col', 'data-row', 'empty', 'error', 'given', 'grid', 'message', 'solver-filled', 'success', 'user-input']

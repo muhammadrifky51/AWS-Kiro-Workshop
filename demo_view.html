@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sudoku - GameView Demo</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        #app {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+        }
+        
+        h1 {
+            text-align: center;
+            margin-bottom: 25px;
+            color: #333;
+            font-size: 32px;
+            font-weight: 600;
+        }
+        
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(9, 50px);
+            grid-template-rows: repeat(9, 50px);
+            gap: 0;
+            border: 3px solid #333;
+            margin: 0 auto 20px;
+            width: fit-content;
+            background-color: #fff;
+        }
+        
+        .cell {
+            width: 50px;
+            height: 50px;
+            border: 1px solid #ddd;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s ease, transform 0.1s ease;
+            user-select: none;
+        }
+        
+        .cell:hover:not(.given) {
+            background-color: #f5f5f5;
+            transform: scale(1.05);
+        }
+        
+        .cell.given {
+            background-color: #e8e8e8;
+            color: #000;
+            font-weight: 700;
+            cursor: default;
+        }
+        
+        .cell.given:hover {
+            transform: none;
+        }
+        
+        .cell.user-input {
+            background-color: #fff;
+            color: #0066cc;
+        }
+        
+        .cell.solver-filled {
+            background-color: #fff;
+            color: #00aa00;
+        }
+        
+        .cell.conflict {
+            background-color: #ffcccc;
+            color: #cc0000;
+        }
+        
+        .cell.empty {
+            color: #ccc;
+        }
+        
+        /* Thicker borders for 3x3 sub-grids - right borders */
+        .cell:nth-child(3n):not(:nth-child(9n)) {
+            border-right: 3px solid #333;
+        }
+        
+        /* Thicker borders for 3x3 sub-grids - bottom borders */
+        .cell:nth-child(n+19):nth-child(-n+27),
+        .cell:nth-child(n+46):nth-child(-n+54) {
+            border-bottom: 3px solid #333;
+        }
+        
+        #controls {
+            margin-top: 20px;
+            text-align: center;
+        }
+        
+        button {
+            padding: 12px 24px;
+            margin: 0 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            background-color: #667eea;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            transition: background-color 0.2s ease, transform 0.1s ease;
+            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);
+        }
+        
+        button:hover {
+            background-color: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        #message {
+            text-align: center;
+            margin-top: 15px;
+            font-size: 18px;
+            font-weight: 600;
+            min-height: 30px;
+            color: #333;
+        }
+        
+        #message.success {
+            color: #00aa00;
+        }
+        
+        #message.error {
+            color: #cc0000;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <h1>Sudoku - GameView Demo</h1>
+        <div id="grid"></div>
+        <div id="message"></div>
+        <div id="controls">
+            <button id="demo-render">Render Grid</button>
+            <button id="demo-conflicts">Show Conflicts</button>
+            <button id="demo-clear">Clear Highlights</button>
+            <button id="demo-complete">Show Complete</button>
+        </div>
+    </div>
+    
+    <script type="text/python">
+from browser import document, html
+
+# Cell class
+class Cell:
+    def __init__(self):
+        self.value = None
+        self.is_given = False
+        self.is_conflict = False
+
+# Grid class
+class Grid:
+    def __init__(self):
+        self.cells = [[Cell() for _ in range(9)] for _ in range(9)]
+    
+    def get_cell(self, row, col):
+        if 0 <= row < 9 and 0 <= col < 9:
+            return self.cells[row][col]
+        return None
+    
+    def set_cell(self, row, col, value, is_given=False):
+        if 0 <= row < 9 and 0 <= col < 9:
+            cell = self.cells[row][col]
+            cell.value = value
+            cell.is_given = is_given
+
+# GameView class
+class GameView:
+    def __init__(self, grid_container_id='grid'):
+        self.grid_container_id = grid_container_id
+        self.cell_elements = {}
+        self.message_element_id = 'message'
+    
+    def render_grid(self, grid):
+        grid_container = document[self.grid_container_id]
+        grid_container.clear()
+        self.cell_elements = {}
+        
+        for row in range(9):
+            for col in range(9):
+                cell = grid.get_cell(row, col)
+                cell_div = html.DIV(Class='cell')
+                cell_div.attrs['data-row'] = str(row)
+                cell_div.attrs['data-col'] = str(col)
+                self._update_cell_element(cell_div, cell)
+                self.cell_elements[(row, col)] = cell_div
+                grid_container <= cell_div
+    
+    def update_cell(self, row, col, cell):
+        if (row, col) in self.cell_elements:
+            cell_element = self.cell_elements[(row, col)]
+            self._update_cell_element(cell_element, cell)
+    
+    def _update_cell_element(self, cell_element, cell):
+        cell_element.classList.remove('given', 'user-input', 'solver-filled', 'conflict', 'empty')
+        
+        if cell.value is not None:
+            cell_element.text = str(cell.value)
+        else:
+            cell_element.text = ''
+        
+        if cell.is_conflict:
+            cell_element.classList.add('conflict')
+        
+        if cell.is_given:
+            cell_element.classList.add('given')
+        elif cell.value is not None:
+            cell_element.classList.add('user-input')
+        else:
+            cell_element.classList.add('empty')
+    
+    def highlight_conflicts(self, conflicts):
+        self.clear_highlights()
+        for row, col in conflicts:
+            if (row, col) in self.cell_elements:
+                cell_element = self.cell_elements[(row, col)]
+                cell_element.classList.add('conflict')
+    
+    def clear_highlights(self):
+        for cell_element in self.cell_elements.values():
+            cell_element.classList.remove('conflict')
+    
+    def show_completion_message(self):
+        message_element = document[self.message_element_id]
+        message_element.text = '🎉 Congratulations! Puzzle completed!'
+        message_element.classList.remove('error')
+        message_element.classList.add('success')
+    
+    def show_error_message(self, message):
+        message_element = document[self.message_element_id]
+        message_element.text = message
+        message_element.classList.remove('success')
+        message_element.classList.add('error')
+    
+    def clear_message(self):
+        message_element = document[self.message_element_id]
+        message_element.text = ''
+        message_element.classList.remove('success', 'error')
+
+# Demo setup
+view = GameView()
+grid = Grid()
+
+# Create a sample puzzle
+sample_puzzle = [
+    [5, 3, 0, 0, 7, 0, 0, 0, 0],
+    [6, 0, 0, 1, 9, 5, 0, 0, 0],
+    [0, 9, 8, 0, 0, 0, 0, 6, 0],
+    [8, 0, 0, 0, 6, 0, 0, 0, 3],
+    [4, 0, 0, 8, 0, 3, 0, 0, 1],
+    [7, 0, 0, 0, 2, 0, 0, 0, 6],
+    [0, 6, 0, 0, 0, 0, 2, 8, 0],
+    [0, 0, 0, 4, 1, 9, 0, 0, 5],
+    [0, 0, 0, 0, 8, 0, 0, 7, 9]
+]
+
+for row in range(9):
+    for col in range(9):
+        if sample_puzzle[row][col] != 0:
+            grid.set_cell(row, col, sample_puzzle[row][col], is_given=True)
+
+# Button handlers
+def render_grid_handler(event):
+    view.render_grid(grid)
+    view.clear_message()
+
+def show_conflicts_handler(event):
+    # Add some conflicting values
+    grid.set_cell(0, 3, 5, is_given=False)  # Conflicts with (0, 0)
+    grid.set_cell(1, 1, 6, is_given=False)  # Conflicts with (1, 0)
+    view.render_grid(grid)
+    view.highlight_conflicts([(0, 0), (0, 3), (1, 0), (1, 1)])
+    view.show_error_message("Conflicts detected!")
+
+def clear_highlights_handler(event):
+    view.clear_highlights()
+    view.clear_message()
+
+def show_complete_handler(event):
+    view.show_completion_message()
+
+# Attach button handlers
+document['demo-render'].bind('click', render_grid_handler)
+document['demo-conflicts'].bind('click', show_conflicts_handler)
+document['demo-clear'].bind('click', clear_highlights_handler)
+document['demo-complete'].bind('click', show_complete_handler)
+
+# Initial render
+view.render_grid(grid)
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/brython@3.11.0/brython.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/brython@3.11.0/brython_stdlib.js"></script>
+    <script>
+        window.onload = function() {
+            brython();
+        }
+    </script>
+</body>
+</html>
