@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Brython Test</title>
+</head>
+<body>
+    <h1>Brython Test</h1>
+    <div id="output">Loading...</div>
+    
+    <script type="text/python">
+from browser import document
+
+document["output"].text = "Brython is working!"
+print("Brython loaded successfully!")
+    </script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/brython@3.11.0/brython.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/brython@3.11.0/brython_stdlib.js"></script>
+    <script>
+        window.onload = function() {
+            brython();
+        }
+    </script>
+</body>
+</html>

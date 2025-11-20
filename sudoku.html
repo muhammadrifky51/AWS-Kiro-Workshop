@@ -830,7 +830,12 @@ def initialize_game():
 
 initialize_game()
     </script>
-    <script src="https://cdn.jsdelivr.net/npm/brython@3.11.0/brython.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/brython@3.11.0/brython_stdlib.js"></script>
+    <script src="brython.js"></script>
+    <script src="brython_stdlib.js"></script>
+    <script>
+        window.onload = function() {
+            brython();
+        }
+    </script>
 </body>
 </html>
